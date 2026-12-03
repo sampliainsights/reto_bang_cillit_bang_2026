@@ -314,6 +314,13 @@
     }
 
     .meta span b { font-weight: 800; color: var(--ink); }
+    .app-metrics { margin-top: clamp(28px, 4vw, 44px); }
+    .am-title { font-size: clamp(18px, 1.6vw, 22px); font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+    .app-metrics .kpis { margin-top: 14px; }
+    .app-metrics + .kpis { margin-top: clamp(28px, 4vw, 44px); }
+    .kpis.kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpis-3 .kpi:first-child .kpi-v { color: var(--ink); }
+    .kpis-3 .kpi:last-child .kpi-v { color: var(--raspberry); }
     .meta svg { color: var(--dusk); flex: 0 0 auto; }
 
     .btn {
@@ -673,6 +680,15 @@
     .rollout .days-slow { background: rgba(224, 37, 63, .1); color: var(--raspberry); }
 
     /* ═══ ENTRADA: un único momento orquestado al cargar ═════════════════ */
+    .ins-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .card.ins { gap: 0; }
+    .ins-k { color: var(--text-3); }
+    .ins-big { margin-top: 10px; font-size: clamp(32px, 3vw, 44px); font-weight: 800; line-height: 1; letter-spacing: -.03em; color: var(--dusk); }
+    .card.ins.lead .ins-big { color: var(--raspberry); }
+    .card.ins h3 { margin-top: 14px; font-size: 15px; font-weight: 700; line-height: 1.35; letter-spacing: -.015em; text-wrap: balance; }
+    .card.ins p { margin-top: 8px; font-size: 13px; color: var(--text-3); text-wrap: pretty; }
+    @media (max-width: 900px) { .ins-grid { grid-template-columns: minmax(0, 1fr); } }
+
     .reveal { opacity: 0; transform: translateY(8px); }
     .ready .reveal { opacity: 1; transform: none; transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out); transition-delay: calc(var(--i, 0) * 50ms); }
 
@@ -755,6 +771,11 @@
         <div class="fbar" id="fbar" hidden data-html2canvas-ignore>
           <span id="fbar-txt"></span>
           <button type="button" id="fbar-clear">Quitar filtros</button>
+        </div>
+
+        <div class="app-metrics reveal" style="--i:4" id="app-metrics">
+          <h2 class="am-title">Métricas de visualización en la app de Samplia</h2>
+          <div class="kpis kpis-3" id="app-kpis"></div>
         </div>
 
         <div class="kpis reveal" style="--i:4" id="kpis"></div>
@@ -911,6 +932,16 @@
           </div>
           <div class="base map-base" id="base-map"></div>
         </article>
+      </section>
+
+      <section class="sec reveal" style="--i:9" id="s-insights">
+        <div class="sec-h">
+          <div>
+            <h2>Tres insights clave</h2>
+            <p>Lectura rápida de los datos. Se recalcula con los filtros activos.</p>
+          </div>
+        </div>
+        <div class="ins-grid" id="ins-grid"></div>
       </section>
     </div>
   </main>
@@ -1568,6 +1599,60 @@
       $('#base-rollout').textContent = `Base: ${nf(R.filter(r => r.dt).length)} participaciones válidas con fecha. Se muestra la fecha de envío de cada participación.`;
     }
 
+    /* ═══ Métricas de la app (valores fijos) ═══════════════════════════ */
+    const APP = { views: 63855, clicks: 2124 };
+    function renderAppMetrics() {
+      const ctr = pct(APP.clicks, APP.views);
+      $('#app-kpis').innerHTML = [
+        [nf(APP.views), '', 'Visualizaciones únicas', 'Usuarios que vieron la promoción en la app'],
+        [nf(APP.clicks), '', 'Clics', 'Accesos a la promoción desde la app'],
+        [nf(ctr, 1), '%', 'CTR general', 'Clics ÷ visualizaciones únicas']
+      ].map(k => `<div class="kpi"><div class="kpi-v">${k[0]}${k[1] ? `<span class="kpi-u">${k[1]}</span>` : ''}</div><div class="kpi-l micro">${k[2]}</div><div class="kpi-n">${k[3]}</div></div>`).join('');
+    }
+
+    /* ═══ Insights ════════════════════════════════════════════════════ */
+    function renderInsights(R) {
+      const box = $('#ins-grid');
+      const n = R.length;
+      if (!n) { box.innerHTML = '<div class="empty">Sin datos con los filtros actuales.</div>'; return; }
+      const top = (map) => [...map.entries()].sort((a, b) => b[1] - a[1]);
+      const tally = (fn) => { const m = new Map(); R.forEach(r => fn(r).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return m; };
+
+      const skus = top(tally(r => [...new Set(r.items.map(i => i.k))]));
+      const shops = top(tally(r => [r.shop]));
+      const coms = top(tally(r => [r.com]));
+      const multi = R.filter(r => r.items.length >= 2).length;
+      const avgItems = R.reduce((a, r) => a + r.items.length, 0) / n;
+      const top3shops = shops.slice(0, 3).reduce((a, e) => a + e[1], 0);
+
+      const cards = [
+        {
+          k: 'Segundo producto más usado',
+          big: skus.length > 1 ? pctTxt(skus[1][1], n) : '—',
+          h: skus.length > 1 ? `${esc(skus[1][0])} está en ${pctTxt(skus[1][1], n)} de las participaciones` : 'Sin datos suficientes',
+          p: skus.length > 1 ? `Es el segundo producto más usado, por detrás de ${esc(skus[0][0])} (${pctTxt(skus[0][1], n)}).` : ''
+        },
+        {
+          k: 'Concentración por comercio',
+          big: pctTxt(top3shops, n),
+          h: `${shops.slice(0, 3).map(e => esc(e[0])).join(', ')} suman ${pctTxt(top3shops, n)} de las participaciones`,
+          p: `${esc(shops[0][0])} lidera con ${nf(shops[0][1])} participaciones (${pctTxt(shops[0][1], n)}). Principal comunidad: ${esc(coms[0][0])} (${pctTxt(coms[0][1], n)}).`
+        },
+        {
+          k: 'Cesta por participación',
+          big: nf(avgItems, 1) + '<span class="kpi-u">prod.</span>',
+          h: `${pctTxt(multi, n)} de las participaciones incluye 2 o más productos`,
+          p: `Media de ${nf(avgItems, 1)} productos por participación: el reto empuja a comprar combinando referencias de la gama.`
+        }
+      ];
+      box.innerHTML = cards.map((c, i) => `<article class="card ins${i === 0 ? ' lead' : ''}">
+          <div class="micro ins-k">${c.k}</div>
+          <div class="ins-big">${c.big}</div>
+          <h3>${c.h}</h3>
+          <p>${c.p}</p>
+        </article>`).join('');
+    }
+
     /* ═══ Render ══════════════════════════════════════════════════════ */
     function animateFills() {
       // Un frame después, para que la transición parta del valor anterior (o de 0 la primera vez)
@@ -1587,6 +1672,7 @@
       renderBars('com');
       renderMap();
       renderRollout();
+      renderInsights(R);
       animateFills();
     }
 
@@ -1661,7 +1747,7 @@
         const shot = async el => html2canvas(el, { scale: 2, backgroundColor: '#F4F5F8', useCORS: true, logging: false });
         const hero = await shot($('#apertura'));
         const heroH = Math.min(H * .5, CW * hero.height / hero.width);
-        const blocks = [...document.querySelectorAll('#s-nivel, #s-sku, #s-donde, #s-rollout, #s-cruce')];
+        const blocks = [...document.querySelectorAll('#s-nivel, #s-sku, #s-donde, #s-rollout, #s-cruce, #s-insights')];
         let y = H; // fuerza página nueva al empezar
         const jpg = c => c.toDataURL('image/jpeg', 0.9);
         const heroImg = jpg(hero);
@@ -1692,6 +1778,7 @@
       buildRail();
       buildMapDots();
       bind();
+      renderAppMetrics();
       renderMeta(info);
       render();
       requestAnimationFrame(() => document.body.classList.add('ready'));
